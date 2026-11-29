@@ -12,10 +12,6 @@ concurrency:
 jobs:
   build-test:
     runs-on: ubuntu-latest
-    # Dependabot PRs run with a read-only token, so packages: read is denied
-    # and mirror-api can't resolve from GitHub Packages. The build is
-    # re-validated on push once the bump is merged.
-    if: github.actor != 'dependabot[bot]'
     permissions:
       contents: read
       packages: read
@@ -39,11 +35,15 @@ jobs:
         run: ./gradlew ktlintCheck detekt test build --stacktrace
         env:
           # mirror-api resolves from GitHub Packages (see settings.gradle.kts).
+          # Dependabot runs get a read-only GITHUB_TOKEN that can't read
+          # packages, so they use the PACKAGES_TOKEN Dependabot secret
+          # (classic PAT, read:packages).
           GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Publish test report
-        if: always()
+        # Dependabot's read-only token can't create the check run.
+        if: always() && github.actor != 'dependabot[bot]'
         uses: dorny/test-reporter@v3
         with:
           name: JUnit Tests
